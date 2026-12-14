@@ -1554,7 +1554,7 @@ export function useBudget() {
   );
 
   const applyPaydayIncomeAmounts = useCallback(
-    (date: string, amounts: { sourceId: string; amount: number }[]) => {
+    (date: string, amounts: { sourceId: string; amount: number | null }[]) => {
       startMutation(() => {
         setSettings((prev) => {
           const paydayIncomeOverrides = [...prev.paydayIncomeOverrides];
@@ -1565,20 +1565,19 @@ export function useBudget() {
             const idx = paydayIncomeOverrides.findIndex(
               (o) => o.date === date && o.sourceId === sourceId,
             );
-            const nextAmount = amount;
-            if (Math.abs(nextAmount - base) < 0.005) {
+            if (amount === null || Math.abs(amount - base) < 0.005) {
               if (idx >= 0) paydayIncomeOverrides.splice(idx, 1);
             } else if (idx >= 0) {
               paydayIncomeOverrides[idx] = {
                 ...paydayIncomeOverrides[idx],
-                amount: nextAmount,
+                amount,
               };
             } else {
               paydayIncomeOverrides.push({
                 id: crypto.randomUUID(),
                 date,
                 sourceId,
-                amount: nextAmount,
+                amount,
               });
             }
           }

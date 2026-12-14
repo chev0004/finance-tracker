@@ -256,12 +256,15 @@ export function getPaydayEditRowsForDate(
     if (!sourcePaydays.includes(date)) continue;
     if (isIncomePaydaySkipped(settings, date)) continue;
     const scheduledAmount = getSourceAmountForDate(source, date);
-    const currentAmount = getPaydayAmountWithOverride(settings, source, date);
+    const override = settings.paydayIncomeOverrides?.find(
+      (entry) => entry.date === date && entry.sourceId === source.id,
+    );
     rows.push({
       sourceId: source.id,
       name: source.name,
       scheduledAmount,
-      currentAmount,
+      currentAmount: override?.amount ?? scheduledAmount,
+      hasOverride: override !== undefined,
     });
   }
   return rows;

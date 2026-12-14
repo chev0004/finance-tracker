@@ -110,6 +110,7 @@ export interface PaydayEditRow {
   name: string;
   scheduledAmount: number;
   currentAmount: number;
+  hasOverride: boolean;
 }
 
 export interface BudgetSettings {

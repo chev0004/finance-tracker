@@ -45,7 +45,7 @@ interface SavingsChartProps {
   getPaydayEditRowsForDate: (rawDate: string) => PaydayEditRow[];
   onApplyPaydayIncomeAmounts: (
     rawDate: string,
-    amounts: { sourceId: string; amount: number }[],
+    amounts: { sourceId: string; amount: number | null }[],
   ) => void;
   onSkipRecurringInstance?: (
     recurringExpenseId: string,
@@ -435,9 +435,9 @@ export function SavingsChart({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogRawDate, setDialogRawDate] = useState('');
   const [dialogRows, setDialogRows] = useState<PaydayEditRow[]>([]);
-  const [draftBySource, setDraftBySource] = useState<Record<string, string>>(
-    {},
-  );
+  const [draftBySource, setDraftBySource] = useState<
+    Record<string, string | null>
+  >({});
   const [skipTarget, setSkipTarget] = useState<{
     occurrenceDate: string;
     displayDate: string;
@@ -837,10 +837,16 @@ export function SavingsChart({
   }, [freezeChartTooltip]);
 
   const handleSaveDialog = () => {
-    const amounts = dialogRows.map((r) => ({
-      sourceId: r.sourceId,
-      amount: Number.parseFloat(draftBySource[r.sourceId] ?? '') || 0,
-    }));
+    const amounts = dialogRows.flatMap((row) => {
+      const draft = draftBySource[row.sourceId];
+      if (draft === String(row.currentAmount)) return [];
+      return [
+        {
+          sourceId: row.sourceId,
+          amount: draft === null ? null : Number.parseFloat(draft ?? '') || 0,
+        },
+      ];
+    });
     onApplyPaydayIncomeAmounts(dialogRawDate, amounts);
     setDialogOpen(false);
   };
@@ -1165,7 +1171,9 @@ export function SavingsChart({
                   min={0}
                   step="0.01"
                   placeholder="0"
-                  value={draftBySource[row.sourceId] ?? ''}
+                  value={
+                    draftBySource[row.sourceId] ?? String(row.scheduledAmount)
+                  }
                   onChange={(e) =>
                     setDraftBySource((prev) => ({
                       ...prev,
@@ -1173,6 +1181,21 @@ export function SavingsChart({
                     }))
                   }
                 />
+                {row.hasOverride && draftBySource[row.sourceId] !== null && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setDraftBySource((prev) => ({
+                        ...prev,
+                        [row.sourceId]: null,
+                      }))
+                    }
+                  >
+                    Reset to scheduled
+                  </Button>
+                )}
               </div>
             ))}
           </div>
