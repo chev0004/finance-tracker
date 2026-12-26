@@ -13,12 +13,18 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import type { GoalStat, RecurringExpense, SavingsGoal } from '@/types';
+import type {
+  GoalStat,
+  IncomeSource,
+  RecurringExpense,
+  SavingsGoal,
+} from '@/types';
 
 interface GoalCardProps {
   goal: SavingsGoal;
   stat: GoalStat;
   recurringExpenses: RecurringExpense[];
+  incomeSources: IncomeSource[];
   onEdit: () => void;
   onDelete: () => void;
   onToggleHidden: () => void;
@@ -40,6 +46,7 @@ export function GoalCard({
   goal,
   stat,
   recurringExpenses,
+  incomeSources,
   onEdit,
   onDelete,
   onToggleHidden,
@@ -62,7 +69,14 @@ export function GoalCard({
 
   const details: string[] = [];
   if (goal.pauseIncome) {
-    details.push('no income');
+    const pausedIncome = goal.pausedIncomeSourceIds
+      ?.map((id) => incomeSources.find((source) => source.id === id)?.name)
+      .filter(Boolean);
+    details.push(
+      pausedIncome ? `no ${pausedIncome.join(', ')} income` : 'no income',
+    );
+    if (goal.incomePauseDate)
+      details.push(`from ${format(parseISO(goal.incomePauseDate), 'MMM d')}`);
     if (goal.incomeResumeDate)
       details.push(
         `resumes ${format(parseISO(goal.incomeResumeDate), 'MMM d')}`,

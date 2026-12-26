@@ -561,7 +561,11 @@ export function RecurringExpenseManager({
         ? 0
         : Math.min(31, Math.max(1, resolvedDay));
     const resolvedEndMonth = endOngoing ? null : endMonth;
-    const savedOccurrenceOverrides = occurrenceSchedule.flatMap((instance) => {
+    const currentExpense = expenses.find((exp) => exp.id === editingId);
+    const isScheduleUnlisted =
+      occurrenceSchedule.length === 0 &&
+      currentExpense?.deductIncomeSourceId === resolvedDeductSource;
+    const editedOccurrenceOverrides = occurrenceSchedule.flatMap((instance) => {
       const override = occurrenceOverrides.find(
         (candidate) => candidate.scheduledDate === instance.scheduledDate,
       );
@@ -591,8 +595,11 @@ export function RecurringExpenseManager({
       return saved.date || saved.amount !== undefined ? [saved] : [];
     });
 
+    const savedOccurrenceOverrides = isScheduleUnlisted
+      ? occurrenceOverrides
+      : editedOccurrenceOverrides;
+
     if (formMode === 'edit' && editingId) {
-      const currentExpense = expenses.find((exp) => exp.id === editingId);
       onUpdate({
         id: editingId,
         label: label.trim(),
@@ -602,9 +609,7 @@ export function RecurringExpenseManager({
         startMonth,
         endMonth: resolvedEndMonth,
         prorateFirstMonth: resolvedDeductSource ? false : prorateFirstMonth,
-        occurrenceOverrides: resolvedDeductSource
-          ? []
-          : savedOccurrenceOverrides,
+        occurrenceOverrides: savedOccurrenceOverrides,
         deductFromPocket,
         deductIncomeSourceId: resolvedDeductSource,
         hidden: currentExpense?.hidden,
@@ -618,9 +623,7 @@ export function RecurringExpenseManager({
         startMonth,
         endMonth: resolvedEndMonth,
         prorateFirstMonth: resolvedDeductSource ? false : prorateFirstMonth,
-        occurrenceOverrides: resolvedDeductSource
-          ? []
-          : savedOccurrenceOverrides,
+        occurrenceOverrides: savedOccurrenceOverrides,
         deductFromPocket,
         deductIncomeSourceId: resolvedDeductSource,
       });

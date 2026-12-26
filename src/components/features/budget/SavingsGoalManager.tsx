@@ -13,7 +13,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { GoalStat, RecurringExpense, SavingsGoal } from '@/types';
+import type {
+  GoalStat,
+  IncomeSource,
+  RecurringExpense,
+  SavingsGoal,
+} from '@/types';
 import { GoalCard } from './GoalCard';
 import { GoalForm } from './GoalForm';
 
@@ -42,6 +47,7 @@ interface SavingsGoalManagerProps {
   goals: SavingsGoal[];
   goalStats: GoalStat[];
   recurringExpenses: RecurringExpense[];
+  incomeSources: IncomeSource[];
   editingGoalId: string | null;
   onEditingGoalChange: (id: string | null) => void;
   onUpdate: (goal: SavingsGoal) => void;
@@ -82,6 +88,7 @@ export function SavingsGoalManager({
   goals,
   goalStats,
   recurringExpenses,
+  incomeSources,
   editingGoalId,
   onEditingGoalChange,
   onUpdate,
@@ -304,6 +311,7 @@ export function SavingsGoalManager({
           key={goal.id}
           goal={goal}
           recurringExpenses={recurringExpenses}
+          incomeSources={incomeSources}
           onSave={(updated) => {
             onUpdate({ ...updated, hidden: goal.hidden });
             onEditingGoalChange(null);
@@ -323,6 +331,7 @@ export function SavingsGoalManager({
         goal={goal}
         stat={stat}
         recurringExpenses={recurringExpenses}
+        incomeSources={incomeSources}
         onEdit={() => {
           openGroupForGoal(goal);
           onEditingGoalChange(goal.id);

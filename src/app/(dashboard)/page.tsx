@@ -31,6 +31,7 @@ import { SavingsChart } from '@/components/features/budget/SavingsChart';
 import { SavingsGoalManager } from '@/components/features/budget/SavingsGoalManager';
 import { SettingsPanel } from '@/components/features/budget/SettingsPanel';
 import { StatsCard } from '@/components/features/budget/StatsCard';
+import { SyncAlert } from '@/components/features/budget/SyncAlert';
 import { ValidationAlert } from '@/components/features/budget/ValidationAlert';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -62,6 +63,8 @@ export default function Home() {
     isLoaded,
     isMutating,
     needsStartDatePrompt,
+    syncProblem,
+    resolveSyncProblem,
     expenses,
     spentPerPeriod,
     settings,
@@ -335,10 +338,15 @@ export default function Home() {
   const effectivePocketInterval =
     selectedPocketSource?.payInterval ?? settings.pocketInterval;
 
+  const syncAlert = syncProblem && (
+    <SyncAlert problem={syncProblem} onResolve={resolveSyncProblem} />
+  );
+
   if (!isLoaded) {
     return (
       <div className="min-h-dvh bg-background p-4 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-6xl space-y-6">
+          {syncAlert}
           <Skeleton className="h-8 w-64" />
           <div className="space-y-5 sm:hidden">
             <Skeleton className="h-8 w-40" />
@@ -386,6 +394,7 @@ export default function Home() {
         </div>
       )}
       <div className="mx-auto max-w-6xl space-y-6">
+        {syncAlert}
         <Dialog
           open={showStartDatePrompt}
           onOpenChange={(open) => {
@@ -737,6 +746,7 @@ export default function Home() {
             </DialogHeader>
             <GoalForm
               recurringExpenses={settings.recurringExpenses}
+              incomeSources={settings.incomeSources}
               onSave={(goal) => {
                 addGoal(goal);
                 setAddPanel(null);
@@ -875,6 +885,7 @@ export default function Home() {
                   goals={settings.goals}
                   goalStats={goalStats}
                   recurringExpenses={settings.recurringExpenses}
+                  incomeSources={settings.incomeSources}
                   editingGoalId={editingGoalId}
                   onEditingGoalChange={setEditingGoalId}
                   onUpdate={updateGoal}

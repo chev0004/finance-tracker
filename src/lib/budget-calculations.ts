@@ -22,6 +22,7 @@ import type {
   PayFrequency,
   PocketExpenseItem,
   RecurringExpense,
+  SavingsGoal,
 } from '@/types';
 
 function lastDayOf(y: number, m: number): number {
@@ -119,6 +120,23 @@ export function getPaydaysForFrequency(
   return result;
 }
 
+export function getSourcePaydays(
+  settings: BudgetSettings,
+  source: IncomeSource,
+): string[] {
+  return getPaydaysForFrequency(
+    alignPaydayContainingDate(
+      settings.startDate,
+      source.firstPayday,
+      source.payFrequency,
+      source.payInterval,
+    ),
+    source.payFrequency,
+    source.payInterval,
+    settings.startDate,
+  );
+}
+
 export function dateInPeriod(
   date: string,
   start: string,
@@ -141,18 +159,22 @@ function isDateInRange(date: string, start: string, end: string): boolean {
   return date >= start && date <= end;
 }
 
-function isIncomePaydaySkipped(
+export function getGoalPausingIncome(
   settings: BudgetSettings,
   payday: string,
-): boolean {
-  for (const g of settings.goals) {
-    if (g.hidden) continue;
-    if (!g.pauseIncome) continue;
-    if (isDateInRange(payday, g.startDate, g.endDate)) return true;
-    if (g.incomeResumeDate && payday > g.endDate && payday < g.incomeResumeDate)
-      return true;
-  }
-  return false;
+  sourceId: string,
+): SavingsGoal | undefined {
+  return settings.goals.find(
+    (goal) =>
+      !goal.hidden &&
+      goal.pauseIncome &&
+      (!goal.pausedIncomeSourceIds ||
+        goal.pausedIncomeSourceIds.includes(sourceId)) &&
+      payday >= (goal.incomePauseDate ?? goal.startDate) &&
+      (payday <= goal.endDate ||
+        (goal.incomeResumeDate !== undefined &&
+          payday < goal.incomeResumeDate)),
+  );
 }
 
 function isExpensePausedOnDate(
@@ -228,7 +250,10 @@ function includeIncomeSourceInProjection(source: IncomeSource): boolean {
   return !source.hidden;
 }
 
-function includeIncomePayday(source: IncomeSource, payday: string): boolean {
+export function includeIncomePayday(
+  source: IncomeSource,
+  payday: string,
+): boolean {
   if (!includeIncomeSourceInProjection(source)) return false;
   if (incomeEndedBeforeDate(source, payday)) return false;
   return true;
@@ -241,20 +266,9 @@ export function getPaydayEditRowsForDate(
   const rows: PaydayEditRow[] = [];
   for (const source of settings.incomeSources) {
     if (!includeIncomePayday(source, date)) continue;
-    const incomeListStart = alignPaydayContainingDate(
-      settings.startDate,
-      source.firstPayday,
-      source.payFrequency,
-      source.payInterval,
-    );
-    const sourcePaydays = getPaydaysForFrequency(
-      incomeListStart,
-      source.payFrequency,
-      source.payInterval,
-      settings.startDate,
-    );
+    const sourcePaydays = getSourcePaydays(settings, source);
     if (!sourcePaydays.includes(date)) continue;
-    if (isIncomePaydaySkipped(settings, date)) continue;
+    if (getGoalPausingIncome(settings, date, source.id)) continue;
     const scheduledAmount = getSourceAmountForDate(source, date);
     const override = settings.paydayIncomeOverrides?.find(
       (entry) => entry.date === date && entry.sourceId === source.id,
@@ -268,17 +282,6 @@ export function getPaydayEditRowsForDate(
     });
   }
   return rows;
-}
-
-export function getIncomeForDate(
-  settings: BudgetSettings,
-  date: string,
-): number {
-  return settings.incomeSources.reduce((total, source) => {
-    if (source.hidden) return total;
-    if (incomeEndedBeforeDate(source, date)) return total;
-    return total + getSourceAmountForDate(source, date);
-  }, 0);
 }
 
 export function periodsPerYear(freq: PayFrequency, interval?: number): number {
@@ -337,21 +340,10 @@ export function getPocketDeductingRecurringPerPeriod(
         (s) => s.id === rec.deductIncomeSourceId,
       );
       if (!source) continue;
-      const incomeListStart = alignPaydayContainingDate(
-        settings.startDate,
-        source.firstPayday,
-        source.payFrequency,
-        source.payInterval,
-      );
-      const sourcePaydays = getPaydaysForFrequency(
-        incomeListStart,
-        source.payFrequency,
-        source.payInterval,
-        settings.startDate,
-      );
+      const sourcePaydays = getSourcePaydays(settings, source);
       for (const payday of sourcePaydays) {
         if (!includeIncomePayday(source, payday)) continue;
-        if (isIncomePaydaySkipped(settings, payday)) continue;
+        if (getGoalPausingIncome(settings, payday, source.id)) continue;
         const monthStr = payday.slice(0, 7);
         if (payday < startDate) continue;
         if (monthStr < rec.startMonth || monthStr > endBound) continue;
@@ -408,21 +400,10 @@ export function genFixedEvents(
   const ev: FixedEvent[] = [];
 
   for (const source of settings.incomeSources) {
-    const incomeListStart = alignPaydayContainingDate(
-      settings.startDate,
-      source.firstPayday,
-      source.payFrequency,
-      source.payInterval,
-    );
-    const sourcePaydays = getPaydaysForFrequency(
-      incomeListStart,
-      source.payFrequency,
-      source.payInterval,
-      settings.startDate,
-    );
+    const sourcePaydays = getSourcePaydays(settings, source);
     for (const payday of sourcePaydays) {
       if (!includeIncomePayday(source, payday)) continue;
-      if (!isIncomePaydaySkipped(settings, payday)) {
+      if (!getGoalPausingIncome(settings, payday, source.id)) {
         const amount = getPaydayAmountWithOverride(settings, source, payday);
         ev.push({
           date: payday,
@@ -461,21 +442,10 @@ export function genFixedEvents(
         (s) => s.id === rec.deductIncomeSourceId,
       );
       if (source) {
-        const incomeListStart = alignPaydayContainingDate(
-          settings.startDate,
-          source.firstPayday,
-          source.payFrequency,
-          source.payInterval,
-        );
-        const sourcePaydays = getPaydaysForFrequency(
-          incomeListStart,
-          source.payFrequency,
-          source.payInterval,
-          settings.startDate,
-        );
+        const sourcePaydays = getSourcePaydays(settings, source);
         for (const payday of sourcePaydays) {
           if (!includeIncomePayday(source, payday)) continue;
-          if (isIncomePaydaySkipped(settings, payday)) continue;
+          if (getGoalPausingIncome(settings, payday, source.id)) continue;
           const monthStr = payday.slice(0, 7);
           if (payday < startDate) continue;
           if (monthStr < rec.startMonth || monthStr > endBound) continue;
@@ -548,24 +518,26 @@ export function genFixedEvents(
   return ev;
 }
 
+export function getPocketSchedule({ expenses, settings }: BudgetState) {
+  const source = settings.incomeSources.find(
+    (candidate) => candidate.id === settings.pocketIncomeSourceId,
+  );
+  const frequency = source ? source.payFrequency : settings.pocketFrequency;
+  const interval = source ? source.payInterval : settings.pocketInterval;
+  const paydays = getPocketPaydays(
+    settings,
+    expenses.map((expense) => expense.date),
+  );
+  const bounds = paydays.map((payday, index) =>
+    getPocketPeriodBounds(payday, paydays[index + 1], frequency, interval),
+  );
+  return { frequency, interval, paydays, bounds };
+}
+
 export function getCurrentBalances(state: BudgetState, today: string) {
   const { expenses, spentPerPeriod, settings } = state;
   const expenseDates = expenses.map((expense) => expense.date);
-  const paydays = getPocketPaydays(settings, expenseDates);
-  const pocketSource =
-    settings.pocketIncomeSourceId &&
-    settings.incomeSources.find(
-      (source) => source.id === settings.pocketIncomeSourceId,
-    );
-  const frequency = pocketSource
-    ? pocketSource.payFrequency
-    : settings.pocketFrequency;
-  const interval = pocketSource
-    ? pocketSource.payInterval
-    : settings.pocketInterval;
-  const periodBounds = paydays.map((payday, index) =>
-    getPocketPeriodBounds(payday, paydays[index + 1], frequency, interval),
-  );
+  const { paydays, bounds: periodBounds } = getPocketSchedule(state);
   const pocketRecurring = getPocketDeductingRecurringPerPeriod(
     settings,
     paydays,

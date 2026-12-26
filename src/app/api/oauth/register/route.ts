@@ -1,15 +1,11 @@
-import { registerOAuthClient } from '@/lib/oauth';
+import { isLoopbackRedirect, registerOAuthClient } from '@/lib/oauth';
 
 export const dynamic = 'force-dynamic';
 
-const isHttpsUrl = (value: unknown) => {
-  if (typeof value !== 'string') return false;
-  try {
-    return new URL(value).protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
+const isAllowedRedirect = (value: unknown) =>
+  typeof value === 'string' &&
+  URL.canParse(value) &&
+  (new URL(value).protocol === 'https:' || isLoopbackRedirect(value));
 
 export const POST = async (request: Request) => {
   const body = (await request.json().catch(() => null)) as Record<
@@ -20,14 +16,14 @@ export const POST = async (request: Request) => {
   if (
     !Array.isArray(redirectUris) ||
     redirectUris.length === 0 ||
-    !redirectUris.every(isHttpsUrl)
+    !redirectUris.every(isAllowedRedirect)
   ) {
     return Response.json({ error: 'invalid_redirect_uri' }, { status: 400 });
   }
   const client = await registerOAuthClient(
     typeof body?.client_name === 'string'
       ? body.client_name
-      : 'OpenAI Finance Tracker',
+      : 'Finance Tracker client',
     redirectUris,
   );
   return Response.json(

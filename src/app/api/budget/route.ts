@@ -1,10 +1,8 @@
-import { eq } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { budget } from '@/db/schema';
 import { auth } from '@/lib/auth';
-import { db } from '@/lib/db';
-import type { BudgetState, BudgetWorkspace } from '@/types';
+import { readTracker, writeTracker } from '@/lib/tracker-data';
+import type { BudgetWorkspace } from '@/types';
 
 export async function GET() {
   const session = await auth.api.getSession({
@@ -13,17 +11,7 @@ export async function GET() {
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const rows = await db
-    .select()
-    .from(budget)
-    .where(eq(budget.userId, session.user.id))
-    .limit(1);
-  const row = rows[0];
-  if (!row) {
-    return NextResponse.json(null);
-  }
-  const data = JSON.parse(row.data) as BudgetState | BudgetWorkspace;
-  return NextResponse.json(data);
+  return NextResponse.json(await readTracker(session.user.id));
 }
 
 export async function PUT(request: Request) {
@@ -33,17 +21,15 @@ export async function PUT(request: Request) {
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const body = (await request.json()) as BudgetState | BudgetWorkspace;
-  const data = JSON.stringify(body);
-  await db
-    .insert(budget)
-    .values({
-      userId: session.user.id,
-      data,
-    })
-    .onConflictDoUpdate({
-      target: budget.userId,
-      set: { data, updatedAt: new Date() },
-    });
-  return NextResponse.json({ ok: true });
+  const body = (await request.json()) as {
+    revision?: number | null;
+    data: BudgetWorkspace;
+  };
+  const revision =
+    body.revision === undefined
+      ? null
+      : await writeTracker(session.user.id, body.revision, body.data);
+  return revision === null
+    ? NextResponse.json({ error: 'Tracker changed' }, { status: 409 })
+    : NextResponse.json({ revision });
 }

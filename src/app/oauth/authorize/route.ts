@@ -3,6 +3,7 @@ import {
   createAuthorizationCode,
   getMcpResource,
   getOAuthClient,
+  isRegisteredRedirect,
   parseScopes,
 } from '@/lib/oauth';
 
@@ -26,7 +27,8 @@ const readAuthorization = async (request: Request) => {
     url.searchParams.get('response_type') !== 'code' ||
     url.searchParams.get('code_challenge_method') !== 'S256' ||
     !codeChallenge ||
-    !client?.redirectUris.includes(redirectUri) ||
+    !client ||
+    !isRegisteredRedirect(client.redirectUris, redirectUri) ||
     resource !== getMcpResource(request) ||
     !scopes
   ) {
@@ -58,7 +60,11 @@ const escapeHtml = (value: string) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
 
-const consentPage = (clientName: string, scopes: string[]) =>
+const consentPage = (
+  clientName: string,
+  scopes: string[],
+  redirectUri: string,
+) =>
   new Response(
     `<!doctype html>
 <html lang="en">
@@ -85,7 +91,7 @@ const consentPage = (clientName: string, scopes: string[]) =>
     .map((scope) =>
       scope === 'tracker:read'
         ? '<li>View every cloud tracker field and projection branch</li>'
-        : '<li>Add pocket spending, recurring expenses, goals, one-time income, and recurring-date price overrides when you ask</li>',
+        : '<li>Add, edit, and delete anything in the tracker when you ask</li>',
     )
     .join('')}</ul>
   <form method="post">
@@ -99,8 +105,7 @@ const consentPage = (clientName: string, scopes: string[]) =>
       headers: {
         'Cache-Control': 'no-store',
         'Content-Type': 'text/html; charset=utf-8',
-        'Content-Security-Policy':
-          "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'",
+        'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${new URL(redirectUri).origin}; frame-ancestors 'none'`,
         'Referrer-Policy': 'no-referrer',
         'X-Frame-Options': 'DENY',
       },
@@ -112,7 +117,11 @@ export const GET = async (request: Request) => {
   if (!authorization) return invalid('The authorization request is invalid');
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session?.user?.id) return loginRedirect(authorization.url);
-  return consentPage(authorization.client.name, authorization.scopes);
+  return consentPage(
+    authorization.client.name,
+    authorization.scopes,
+    authorization.redirectUri,
+  );
 };
 
 export const POST = async (request: Request) => {

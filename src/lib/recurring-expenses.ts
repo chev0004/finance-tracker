@@ -50,7 +50,10 @@ function addMonthsToYearMonth(
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 };
 }
 
-function nextRecurringDateOnOrAfter(date: string, dayOfMonth: number): string {
+export function nextRecurringDateOnOrAfter(
+  date: string,
+  dayOfMonth: number,
+): string {
   const [year, month] = date.split('-').map(Number);
   const current = recurringDateForMonth(dayOfMonth, year, month);
   if (current >= date) return current;

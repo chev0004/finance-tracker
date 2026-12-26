@@ -57,6 +57,28 @@ export const getMcpResource = (request: Request) =>
 export const getResourceMetadataUrl = (request: Request) =>
   `${getPublicOrigin(request)}/.well-known/oauth-protected-resource`;
 
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+export const isLoopbackRedirect = (redirectUri: string) => {
+  const url = new URL(redirectUri);
+  return url.protocol === 'http:' && LOOPBACK_HOSTS.includes(url.hostname);
+};
+
+const withoutPort = (redirectUri: string) => {
+  const url = new URL(redirectUri);
+  url.port = '';
+  return url.href;
+};
+
+export const isRegisteredRedirect = (
+  registered: string[],
+  redirectUri: string,
+) =>
+  registered.includes(redirectUri) ||
+  (URL.canParse(redirectUri) &&
+    isLoopbackRedirect(redirectUri) &&
+    registered.some((uri) => withoutPort(uri) === withoutPort(redirectUri)));
+
 export const parseScopes = (value: string | null) => {
   const scopes = [...new Set((value || TRACKER_SCOPES.join(' ')).split(/\s+/))];
   return scopes.every((scope) => TRACKER_SCOPES.includes(scope))

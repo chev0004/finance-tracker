@@ -19,6 +19,8 @@ export interface SavingsGoal {
   endDate: string;
   lineItems: GoalLineItem[];
   pauseIncome: boolean;
+  pausedIncomeSourceIds?: string[];
+  incomePauseDate?: string;
   incomeResumeDate?: string;
   pausePocket: boolean;
   pausedExpenseIds: string[];

@@ -12,11 +12,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ResponsivePicker } from '@/components/ui/responsive-picker';
 import { cn } from '@/lib/utils';
-import type { RecurringExpense, SavingsGoal } from '@/types';
+import type { IncomeSource, RecurringExpense, SavingsGoal } from '@/types';
 
 interface GoalFormProps {
   goal?: SavingsGoal;
   recurringExpenses: RecurringExpense[];
+  incomeSources: IncomeSource[];
   onSave: (goal: SavingsGoal) => void;
   onCancel: () => void;
   onMoveToPocket?: (goal: SavingsGoal) => void;
@@ -42,9 +43,92 @@ function formatRangeLabel(range: DateRange | undefined): string {
   return `${format(range.from, 'MMM d, yyyy')} - ${format(range.to, 'MMM d, yyyy')}`;
 }
 
+function toggledSet(set: Set<string>, id: string): Set<string> {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
+function PauseDatePicker({
+  label,
+  hint,
+  value,
+  onChange,
+  defaultMonth,
+  earliest,
+  clearLabel,
+}: {
+  label: string;
+  hint: string;
+  value: string | undefined;
+  onChange: (value: string | undefined) => void;
+  defaultMonth: Date | undefined;
+  earliest?: Date;
+  clearLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = value ? parseISO(value) : undefined;
+  return (
+    <div className="space-y-2">
+      <Label className="text-muted-foreground text-xs uppercase tracking-wider">
+        {label}
+      </Label>
+      <p className="text-[11px] text-muted-foreground/70">{hint}</p>
+      <ResponsivePicker
+        open={open}
+        onOpenChange={setOpen}
+        sheetTitle={label}
+        popoverContentClassName="w-auto p-0"
+        trigger={
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={label}
+            className={cn(
+              'h-11 min-h-11 w-full justify-start text-left font-normal text-base sm:h-9 sm:min-h-9 sm:w-auto sm:text-sm',
+              !selected && 'text-muted-foreground',
+            )}
+          >
+            <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
+            {selected ? format(selected, 'MMM d, yyyy') : 'Select date'}
+          </Button>
+        }
+      >
+        {(close) => (
+          <Calendar
+            mode="single"
+            selected={selected}
+            onSelect={(d) => {
+              if (d && isValid(d)) {
+                onChange(format(d, 'yyyy-MM-dd'));
+                close();
+              }
+            }}
+            defaultMonth={selected ?? defaultMonth}
+            disabled={earliest ? { before: earliest } : undefined}
+            className="mx-auto w-full max-w-[100vw] rounded-lg"
+          />
+        )}
+      </ResponsivePicker>
+      {value && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground text-xs hover:text-foreground"
+          onClick={() => onChange(undefined)}
+        >
+          {clearLabel}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function GoalForm({
   goal,
   recurringExpenses,
+  incomeSources,
   onSave,
   onCancel,
   onMoveToPocket,
@@ -62,6 +146,14 @@ export function GoalForm({
   const [incomeResumeDate, setIncomeResumeDate] = useState<string | undefined>(
     goal?.incomeResumeDate,
   );
+  const [incomePauseDate, setIncomePauseDate] = useState<string | undefined>(
+    goal?.incomePauseDate,
+  );
+  const [pausedIncomeSourceIds, setPausedIncomeSourceIds] = useState(
+    new Set(
+      goal?.pausedIncomeSourceIds ?? incomeSources.map((source) => source.id),
+    ),
+  );
   const [pausedExpenseIds, setPausedExpenseIds] = useState<Set<string>>(
     new Set(goal?.pausedExpenseIds ?? []),
   );
@@ -75,7 +167,6 @@ export function GoalForm({
   const [error, setError] = useState<string | null>(null);
   const [rangeCalendarMonths, setRangeCalendarMonths] = useState(1);
   const [rangeOpen, setRangeOpen] = useState(false);
-  const [resumeOpen, setResumeOpen] = useState(false);
 
   const goalEnd = dateRange?.to ?? dateRange?.from;
   const goalEndStr = goalEnd ? format(goalEnd, 'yyyy-MM-dd') : null;
@@ -93,12 +184,7 @@ export function GoalForm({
   }, []);
 
   const toggleExpense = (id: string) => {
-    setPausedExpenseIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setPausedExpenseIds((prev) => toggledSet(prev, id));
   };
 
   const addLineItem = () => {
@@ -151,6 +237,21 @@ export function GoalForm({
       setError('Income resume date must be on or after the goal end date.');
       return null;
     }
+    if (pauseIncome && pausedIncomeSourceIds.size === 0) {
+      setError('Choose which income pauses.');
+      return null;
+    }
+    if (
+      pauseIncome &&
+      incomePauseDate &&
+      incomePauseDate > (incomeResumeDate ?? goalEndStr)
+    ) {
+      setError('Income must pause before it resumes.');
+      return null;
+    }
+    const pausesAllIncome = incomeSources.every((source) =>
+      pausedIncomeSourceIds.has(source.id),
+    );
 
     return {
       id: goal?.id ?? crypto.randomUUID(),
@@ -160,7 +261,12 @@ export function GoalForm({
       lineItems: parsedItems,
       pauseIncome,
       incomeResumeDate: pauseIncome ? incomeResumeDate : undefined,
-      pausePocket: false,
+      incomePauseDate: pauseIncome ? incomePauseDate : undefined,
+      pausedIncomeSourceIds:
+        pauseIncome && !pausesAllIncome
+          ? [...pausedIncomeSourceIds]
+          : undefined,
+      pausePocket: goal?.pausePocket ?? false,
       pausedExpenseIds: [...pausedExpenseIds],
     };
   };
@@ -332,69 +438,55 @@ export function GoalForm({
         </div>
 
         {pauseIncome && (
-          <div className="space-y-2">
-            <Label className="text-muted-foreground text-xs uppercase tracking-wider">
-              Income resumes on
-            </Label>
-            <p className="text-[11px] text-muted-foreground/70">
-              Optional. When you get paid again after the goal. Leave empty to
-              resume on the first payday after the goal end.
-            </p>
-            <ResponsivePicker
-              open={resumeOpen}
-              onOpenChange={setResumeOpen}
-              sheetTitle="Income resumes on"
-              popoverContentClassName="w-auto p-0"
-              trigger={
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={cn(
-                    'h-11 min-h-11 w-full justify-start text-left font-normal text-base sm:h-9 sm:min-h-9 sm:w-auto sm:text-sm',
-                    !incomeResumeDate && 'text-muted-foreground',
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
-                  {incomeResumeDate
-                    ? format(parseISO(incomeResumeDate), 'MMM d, yyyy')
-                    : 'Select date'}
-                </Button>
-              }
-            >
-              {(close) => (
-                <Calendar
-                  mode="single"
-                  selected={
-                    incomeResumeDate ? parseISO(incomeResumeDate) : undefined
-                  }
-                  onSelect={(d) => {
-                    if (d && isValid(d)) {
-                      setIncomeResumeDate(format(d, 'yyyy-MM-dd'));
-                      close();
-                    }
-                  }}
-                  defaultMonth={
-                    incomeResumeDate
-                      ? parseISO(incomeResumeDate)
-                      : (dateRange?.to ?? dateRange?.from)
-                  }
-                  disabled={goalEnd ? { before: goalEnd } : undefined}
-                  className="mx-auto w-full max-w-[100vw] rounded-lg"
-                />
-              )}
-            </ResponsivePicker>
-            {incomeResumeDate && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground text-xs hover:text-foreground"
-                onClick={() => setIncomeResumeDate(undefined)}
-              >
-                Clear (resume first payday after goal)
-              </Button>
+          <>
+            {incomeSources.length > 1 && (
+              <div className="space-y-2">
+                <Label className="text-muted-foreground text-xs uppercase tracking-wider">
+                  Which income pauses
+                </Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {incomeSources.map((source) => (
+                    <button
+                      key={source.id}
+                      type="button"
+                      aria-pressed={pausedIncomeSourceIds.has(source.id)}
+                      className={cn(
+                        'cursor-pointer rounded-md border px-3 py-1.5 text-xs transition-colors',
+                        pausedIncomeSourceIds.has(source.id)
+                          ? 'border-border bg-muted text-foreground'
+                          : 'border-border text-muted-foreground hover:text-foreground',
+                      )}
+                      onClick={() =>
+                        setPausedIncomeSourceIds((prev) =>
+                          toggledSet(prev, source.id),
+                        )
+                      }
+                    >
+                      {pausedIncomeSourceIds.has(source.id) && '\u2713 '}
+                      {source.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
-          </div>
+            <PauseDatePicker
+              label="Income pauses from"
+              hint="Optional. Leave empty to pause from the goal's first day."
+              value={incomePauseDate}
+              onChange={setIncomePauseDate}
+              defaultMonth={dateRange?.from}
+              clearLabel="Clear (pause from the goal's first day)"
+            />
+            <PauseDatePicker
+              label="Income resumes on"
+              hint="Optional. When you get paid again after the goal. Leave empty to resume on the first payday after the goal end."
+              value={incomeResumeDate}
+              onChange={setIncomeResumeDate}
+              defaultMonth={goalEnd}
+              earliest={goalEnd}
+              clearLabel="Clear (resume first payday after goal)"
+            />
+          </>
         )}
 
         {recurringExpenses.length > 0 && (

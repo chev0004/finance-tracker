@@ -9,14 +9,26 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export const POST = async (request: Request) => {
-  const server = createTrackerMcpServer(getResourceMetadataUrl(request));
+  const authInfo = await getMcpAuthInfo(request);
+  if (!authInfo) {
+    return Response.json(
+      { error: 'unauthorized' },
+      {
+        status: 401,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'WWW-Authenticate': `Bearer resource_metadata="${getResourceMetadataUrl(request)}"`,
+        },
+      },
+    );
+  }
+  const server = createTrackerMcpServer();
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
   });
   await server.connect(transport);
   try {
-    const authInfo = await getMcpAuthInfo(request);
     const response = await transport.handleRequest(request, { authInfo });
     if (!response.headers.get('content-type')?.includes('application/json')) {
       return response;
@@ -54,6 +66,6 @@ export const OPTIONS = () =>
         'authorization, content-type, mcp-protocol-version, mcp-session-id',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Expose-Headers': 'mcp-session-id',
+      'Access-Control-Expose-Headers': 'mcp-session-id, www-authenticate',
     },
   });
